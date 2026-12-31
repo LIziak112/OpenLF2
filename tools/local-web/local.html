@@ -1,0 +1,103 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT -->
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>小朋友齐打交 2 · OpenLF2</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; min-height:100vh; min-height:100dvh; display:grid; place-items:center;
+    background:#0b0f18; color:#e9efff; font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif }
+  main { width:min(96vw, max(460px, calc((100dvh - 120px) * 794 / 550)), 1152px) }
+  header,footer,button { display:flex; align-items:center; gap:10px }
+  header { padding:12px 0 }
+  strong { font-size:18px; letter-spacing:.01em }
+  small,footer { color:#a9b6cb; font-size:13px }
+  button { background:#192338; border:1px solid #35415b; color:inherit; border-radius:6px;
+    font:inherit; font-size:13px; padding:6px 12px; cursor:pointer }
+  button:hover { background:#293958 }
+  header button { margin-left:auto }
+  #stage { position:relative; background:black; box-shadow:0 0 0 1px #283450; aspect-ratio:794/550 }
+  canvas { display:block; width:100% !important; height:100% !important; touch-action:none; outline:none }
+  #stage:fullscreen { width:100vw; height:100dvh; aspect-ratio:auto }
+  #notice { position:absolute; inset:0; background:#101727; display:grid; place-content:center;
+    padding:20px; text-align:center; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere }
+  [hidden] { display:none !important }
+  footer { padding:13px 0; flex-wrap:wrap; justify-content:center; gap:7px 16px }
+  footer span { white-space:nowrap }
+  kbd { font:600 13px/1.4 system-ui; color:#edf2ff; margin-right:5px }
+  @media (max-height:500px) and (orientation:landscape) {
+    main { width:min(100vw,calc(100dvh * 794 / 550)) }
+    header,footer { display:none }
+  }
+</style>
+<main>
+  <header>
+    <img src="icon.svg" width="32" height="32" alt="">
+    <strong>OpenLF2</strong><small>本地版</small>
+    <button id="full" type="button">
+      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg>全屏
+    </button>
+  </header>
+  <div id="stage">
+    <canvas id="canvas" width="794" height="550" tabindex="0" aria-label="小朋友齐打交 2"></canvas>
+    <div id="notice" role="status">正在加载本地游戏…</div>
+  </div>
+  <footer aria-label="3 号玩家默认键位">
+    <span><kbd>↑ ↓ ← →</kbd>移动</span><span><kbd>Enter</kbd>加入 / 攻击</span>
+    <span><kbd>Shift</kbd>跳跃</span><span><kbd>Ctrl</kbd>防御</span>
+    <span><kbd>F1</kbd>暂停</span><span><kbd>Esc</kbd>返回</span>
+  </footer>
+</main>
+<script>
+  const canvas = document.querySelector('#canvas');
+  const notice = document.querySelector('#notice');
+  const stage = document.querySelector('#stage');
+  const full = document.querySelector('#full');
+  function reportError(error) {
+    notice.textContent = '启动失败，请刷新页面重试。\n' + error;
+    notice.hidden = false;
+  }
+  full.hidden = !document.fullscreenEnabled;
+  full.onclick = () => stage.requestFullscreen().then(() => canvas.focus()).catch(console.warn);
+  function syncSize() {
+    for (const delay of [60, 250, 600]) setTimeout(() => window.dispatchEvent(new Event('resize')), delay);
+  }
+  document.addEventListener('fullscreenchange', event => {
+    event.stopImmediatePropagation();
+    syncSize();
+    canvas.focus({preventScroll:true});
+  }, true);
+  window.addEventListener('resize', e => { if (e.isTrusted) syncSize() });
+  window.addEventListener('orientationchange', syncSize);
+  // Use the local installer as data only, just as the release's manual file picker does.
+  const gameData = fetch('/lf2-data', {headers:{'X-OpenLF2-Local':'1'}}).then(response => {
+    if (!response.ok) throw new Error('LF2 v2.0a · HTTP ' + response.status);
+    return response.arrayBuffer();
+  });
+  gameData.catch(reportError);
+  var Module = {
+    canvas,
+    print: console.log,
+    printErr: console.warn,
+    onAbort: reportError,
+    onExit: () => { notice.textContent = '游戏已退出，点击此处重新开始'; notice.hidden = false; notice.onclick = () => location.reload(); },
+    async onRuntimeInitialized() {
+      try {
+        const bytes = new Uint8Array(await gameData);
+        Module.FS.mkdir('/data');
+        Module.FS.writeFile('/data/LF2_v2.0a.exe', bytes);
+        try {
+          if (localStorage.getItem('openlf2-config') === null)
+            localStorage.setItem('openlf2-config', JSON.stringify({version:1,options:{language:'chinese'}}));
+        } catch {}
+        notice.hidden = true;
+        Module.callMain(['--config-dir','/data']);
+        canvas.focus({preventScroll:true});
+      } catch (error) { reportError(error) }
+    }
+  };
+</script>
+<script src="openlf2.js" onerror="reportError('openlf2.js')"></script>
+</html>

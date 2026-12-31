@@ -35,6 +35,9 @@ with the original game.
 Try the [WebAssembly build in your browser](https://openlf2.github.io/OpenLF2/) — no install
 needed beyond your own copy of the installer, see below.
 
+To play offline with a local installer, see the [local web launcher](tools/local-web/README.md)
+(本地网页版启动说明).
+
 ### Downloads
 
 | Platform | Downloads |
