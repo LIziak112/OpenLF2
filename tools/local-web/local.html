@@ -35,7 +35,7 @@
 <main>
   <header>
     <img src="icon.svg" width="32" height="32" alt="">
-    <strong>OpenLF2</strong><small>本地版</small>
+    <strong>OpenLF2</strong><small id="edition">本地版</small>
     <button id="full" type="button">
       <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4"/></svg>全屏
     </button>
@@ -72,9 +72,15 @@
   window.addEventListener('resize', e => { if (e.isTrusted) syncSize() });
   window.addEventListener('orientationchange', syncSize);
   // Use the local installer as data only, just as the release's manual file picker does.
-  const gameData = fetch('/lf2-data', {headers:{'X-OpenLF2-Local':'1'}}).then(response => {
+  const options = {headers:{'X-OpenLF2-Local':'1'}};
+  const gameData = fetch('/lf2-data', options).then(async response => {
     if (!response.ok) throw new Error('LF2 v2.0a · HTTP ' + response.status);
-    return response.arrayBuffer();
+    const source = response.headers.get('X-OpenLF2-Local') === 'source';
+    if (source) document.querySelector('#edition').textContent = '源码版';
+    return Promise.all([response.arrayBuffer(), source ? fetch('/dev/scripts.json', options).then(r => {
+      if (!r.ok) throw new Error('Lua · HTTP ' + r.status);
+      return r.json();
+    }) : null]);
   });
   gameData.catch(reportError);
   var Module = {
@@ -85,15 +91,27 @@
     onExit: () => { notice.textContent = '游戏已退出，点击此处重新开始'; notice.hidden = false; notice.onclick = () => location.reload(); },
     async onRuntimeInitialized() {
       try {
-        const bytes = new Uint8Array(await gameData);
+        const [installer, scripts] = await gameData;
+        const args = ['--config-dir', '/data'];
         Module.FS.mkdir('/data');
-        Module.FS.writeFile('/data/LF2_v2.0a.exe', bytes);
+        Module.FS.writeFile('/data/LF2_v2.0a.exe', new Uint8Array(installer));
+        if (scripts) {
+          // A separate tree ensures deleted Lua files cannot fall back to the packaged copies.
+          Module.FS.mkdirTree('/worktree/base');
+          Module.FS.rename('/scripts/base/fonts', '/worktree/base/fonts');
+          for (const [name, text] of scripts) {
+            const file = '/worktree/' + name;
+            Module.FS.mkdirTree(file.slice(0, file.lastIndexOf('/')));
+            Module.FS.writeFile(file, text);
+          }
+          args.push('--scripts', '/worktree');
+        }
         try {
           if (localStorage.getItem('openlf2-config') === null)
             localStorage.setItem('openlf2-config', JSON.stringify({version:1,options:{language:'chinese'}}));
         } catch {}
         notice.hidden = true;
-        Module.callMain(['--config-dir','/data']);
+        Module.callMain(args);
         canvas.focus({preventScroll:true});
       } catch (error) { reportError(error) }
     }
